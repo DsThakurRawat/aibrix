@@ -26,7 +26,7 @@ jobs:
         run: |
           IOMP=$(find / -iname 'libiomp5.so' 2>/dev/null | head -1 || true)
           export LD_PRELOAD="${IOMP:+$IOMP:}$LD_PRELOAD"
-          nohup env LD_PRELOAD="$LD_PRELOAD" vllm serve Qwen/Qwen2.5-0.5B-Instruct \
+          nohup env LD_PRELOAD="$LD_PRELOAD" VLLM_CPU_KVCACHE_SPACE=4 vllm serve Qwen/Qwen2.5-0.5B-Instruct \
             --port 8001 --max-model-len 2048 > vllm-basic.log 2>&1 &
           ok=""
           for i in $(seq 1 40); do
@@ -58,9 +58,9 @@ jobs:
           IOMP=$(find / -iname 'libiomp5.so' 2>/dev/null | head -1 || true)
           export LD_PRELOAD="${IOMP:+$IOMP:}$LD_PRELOAD"
           KV='{"kv_connector":"NixlConnector","kv_role":"kv_both"}'
-          nohup env LD_PRELOAD="$LD_PRELOAD" VLLM_CPU_KVCACHE_SPACE=4 vllm serve Qwen/Qwen2.5-0.5B-Instruct \
+          nohup env LD_PRELOAD="$LD_PRELOAD" VLLM_CPU_KVCACHE_SPACE=2 vllm serve Qwen/Qwen2.5-0.5B-Instruct \
             --port 8001 --max-model-len 2048 --kv-transfer-config "$KV" > vllm-prefill.log 2>&1 &
-          nohup env LD_PRELOAD="$LD_PRELOAD" VLLM_CPU_KVCACHE_SPACE=4 vllm serve Qwen/Qwen2.5-0.5B-Instruct \
+          nohup env LD_PRELOAD="$LD_PRELOAD" VLLM_CPU_KVCACHE_SPACE=2 vllm serve Qwen/Qwen2.5-0.5B-Instruct \
             --port 8002 --max-model-len 2048 --kv-transfer-config "$KV" > vllm-decode.log 2>&1 &
           ok=""
           for i in $(seq 1 40); do
