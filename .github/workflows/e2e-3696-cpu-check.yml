@@ -19,7 +19,7 @@ jobs:
         run: lscpu | grep -i "model name\|flags" | head -2
       - name: Install vLLM CPU wheel
         run: |
-          export VLLM_VERSION=$(curl -s https://api.github.com/repos/vllm-project/vllm/releases/latest | jq -r .tag_name | sed 's/^v//')
+          export VLLM_VERSION=0.34.0
           echo "vllm version: $VLLM_VERSION"
           pip install "https://github.com/vllm-project/vllm/releases/download/v${VLLM_VERSION}/vllm-${VLLM_VERSION}+cpu-cp38-abi3-manylinux_2_39_x86_64.whl" --extra-index-url https://download.pytorch.org/whl/cpu
       - name: Serve tiny model on CPU
@@ -50,7 +50,7 @@ jobs:
           python-version: "3.12"
       - name: Install vLLM CPU wheel + NIXL + proxy deps
         run: |
-          export VLLM_VERSION=$(curl -s https://api.github.com/repos/vllm-project/vllm/releases/latest | jq -r .tag_name | sed 's/^v//')
+          export VLLM_VERSION=0.34.0
           pip install "https://github.com/vllm-project/vllm/releases/download/v${VLLM_VERSION}/vllm-${VLLM_VERSION}+cpu-cp38-abi3-manylinux_2_39_x86_64.whl" --extra-index-url https://download.pytorch.org/whl/cpu
           pip install nixl httpx fastapi numpy uvicorn || echo "NIXL_PIP_FAILED"
       - name: Run 1 prefill + 1 decode with NixlConnector
@@ -98,7 +98,7 @@ jobs:
         run: |
           pip install torch --extra-index-url https://download.pytorch.org/whl/cpu
           pip install sglang --extra-index-url https://download.pytorch.org/whl/cpu
-          V=$(curl -s https://api.github.com/repos/vllm-project/vllm/releases/latest | jq -r .tag_name | sed 's/^v//')
+          V=0.34.0
           pip install --no-deps "https://github.com/vllm-project/vllm/releases/download/v${V}/vllm-${V}+cpu-cp38-abi3-manylinux_2_39_x86_64.whl" || echo VLLM_STUB_FAILED
       - name: Serve tiny model on CPU
         run: |
