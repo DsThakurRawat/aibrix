@@ -27,9 +27,9 @@ jobs:
           IOMP=$(find / -iname 'libiomp5.so' 2>/dev/null | head -1 || true)
           export LD_PRELOAD="${IOMP:+$IOMP:}$LD_PRELOAD"
           nohup env LD_PRELOAD="$LD_PRELOAD" vllm serve Qwen/Qwen2.5-0.5B-Instruct \
-            --device cpu --port 8001 --max-model-len 2048 > vllm-basic.log 2>&1 &
+            --port 8001 --max-model-len 2048 > vllm-basic.log 2>&1 &
           ok=""
-          for i in $(seq 1 100); do
+          for i in $(seq 1 40); do
             if curl -sf localhost:8001/health >/dev/null 2>&1; then ok=1; break; fi
             sleep 15
           done
@@ -59,11 +59,11 @@ jobs:
           export LD_PRELOAD="${IOMP:+$IOMP:}$LD_PRELOAD"
           KV='{"kv_connector":"NixlConnector","kv_role":"kv_both"}'
           nohup env LD_PRELOAD="$LD_PRELOAD" VLLM_CPU_KVCACHE_SPACE=4 vllm serve Qwen/Qwen2.5-0.5B-Instruct \
-            --device cpu --port 8001 --max-model-len 2048 --kv-transfer-config "$KV" > vllm-prefill.log 2>&1 &
+            --port 8001 --max-model-len 2048 --kv-transfer-config "$KV" > vllm-prefill.log 2>&1 &
           nohup env LD_PRELOAD="$LD_PRELOAD" VLLM_CPU_KVCACHE_SPACE=4 vllm serve Qwen/Qwen2.5-0.5B-Instruct \
-            --device cpu --port 8002 --max-model-len 2048 --kv-transfer-config "$KV" > vllm-decode.log 2>&1 &
+            --port 8002 --max-model-len 2048 --kv-transfer-config "$KV" > vllm-decode.log 2>&1 &
           ok=""
-          for i in $(seq 1 100); do
+          for i in $(seq 1 40); do
             if curl -sf localhost:8001/health >/dev/null 2>&1 && curl -sf localhost:8002/health >/dev/null 2>&1; then ok=1; break; fi
             sleep 15
           done
@@ -98,12 +98,14 @@ jobs:
         run: |
           pip install torch --extra-index-url https://download.pytorch.org/whl/cpu
           pip install sglang --extra-index-url https://download.pytorch.org/whl/cpu
+          V=$(curl -s https://api.github.com/repos/vllm-project/vllm/releases/latest | jq -r .tag_name | sed 's/^v//')
+          pip install --no-deps "https://github.com/vllm-project/vllm/releases/download/v${V}/vllm-${V}+cpu-cp38-abi3-manylinux_2_39_x86_64.whl" || echo VLLM_STUB_FAILED
       - name: Serve tiny model on CPU
         run: |
           nohup python3 -m sglang.launch_server --model Qwen/Qwen2.5-0.5B-Instruct \
-            --device cpu --port 8003 --mem-fraction-static 0.7 > sglang.log 2>&1 &
+            --port 8003 --mem-fraction-static 0.7 > sglang.log 2>&1 &
           ok=""
-          for i in $(seq 1 100); do
+          for i in $(seq 1 40); do
             if curl -sf localhost:8003/health >/dev/null 2>&1; then ok=1; break; fi
             sleep 15
           done
