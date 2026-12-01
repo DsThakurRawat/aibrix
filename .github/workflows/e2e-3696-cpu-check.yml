@@ -3,6 +3,8 @@ name: 3696 CPU engine validation
 # (4-core x86, no GPU) run real vLLM/SGLang CPU engines, and does PD
 # disaggregation with NIXL work CPU-to-CPU? Manual dispatch only.
 on:
+  push:
+    branches: [ci/3696-cpu-engine-check]
   workflow_dispatch:
 
 jobs:
