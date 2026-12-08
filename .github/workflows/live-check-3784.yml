@@ -1,0 +1,95 @@
+name: live-check-3784
+on:
+  push:
+    branches: [ci/live-check-3784]
+  workflow_dispatch:
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create kind cluster
+        run: |
+          curl -sLo kind https://kind.sigs.k8s.io/dl/v0.24.0/kind-linux-amd64
+          chmod +x kind && sudo mv kind /usr/local/bin/kind
+          kind create cluster --name t
+          kubectl version
+          kubectl get nodes
+      - name: Install PodAutoscaler CRD
+        run: |
+          kubectl apply -f config/crd/autoscaling/autoscaling.aibrix.ai_podautoscalers.yaml
+          kubectl wait --for condition=established --timeout=60s crd/podautoscalers.autoscaling.aibrix.ai
+      - name: Fixed cleanup keeps other workloads' autoscalers
+        working-directory: benchmarks/scenarios/autoscaling
+        run: |
+          set -eu
+          git log -1 --format='tested tree from PR head: %h' fix/3784 2>/dev/null || true
+          source ./cleanup_autoscalers.sh
+          setup() {
+            kubectl create ns team-a --dry-run=client -o yaml | kubectl apply -f -
+            for m in apa hpa kpa optimizer-kpa; do kubectl apply -f deepseek-llm-7b-chat/$m.yaml; done
+            kubectl apply -f - <<Y
+          apiVersion: autoscaling.aibrix.ai/v1alpha1
+          kind: PodAutoscaler
+          metadata: {name: web-pa, namespace: team-a}
+          spec:
+            scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}
+            minReplicas: 1
+            maxReplicas: 3
+            scalingStrategy: HPA
+          ---
+          apiVersion: autoscaling.aibrix.ai/v1alpha1
+          kind: PodAutoscaler
+          metadata: {name: other-pa, namespace: default}
+          spec:
+            scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: other}
+            minReplicas: 1
+            maxReplicas: 3
+            scalingStrategy: HPA
+          ---
+          apiVersion: autoscaling/v2
+          kind: HorizontalPodAutoscaler
+          metadata: {name: web-hpa, namespace: team-a}
+          spec:
+            scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}
+            minReplicas: 1
+            maxReplicas: 3
+            metrics: [{type: Resource, resource: {name: cpu, target: {type: Utilization, averageUtilization: 50}}}]
+          Y
+          }
+          setup
+          echo "=== before"; kubectl get podautoscaler,hpa -A
+          test "$(kubectl get podautoscaler,hpa -A --no-headers | wc -l)" -eq 7
+          delete_benchmark_autoscalers deepseek-llm-7b-chat
+          echo "=== after FIXED cleanup"; kubectl get podautoscaler,hpa -A
+          kubectl -n team-a get podautoscaler web-pa
+          kubectl -n team-a get hpa web-hpa
+          kubectl -n default get podautoscaler other-pa
+          for n in deepseek-llm-7b-chat-v100-apa deepseek-llm-7b-chat-hpa deepseek-llm-7b-chat-kpa deepseek-llm-7b-chat-gpu-optimizer; do
+            if kubectl -n default get podautoscaler $n 2>/dev/null; then echo "FAIL: $n still exists"; exit 1; fi
+          done
+          echo "second run (idempotent)"; delete_benchmark_autoscalers deepseek-llm-7b-chat
+          echo "RESULT FIXED: PASS (4 benchmark PodAutoscalers deleted; web-pa, web-hpa, other-pa survived)"
+      - name: Control, original cleanup lines wipe everything
+        working-directory: benchmarks/scenarios/autoscaling
+        run: |
+          set -eu
+          kubectl apply -f - <<Y
+          apiVersion: autoscaling.aibrix.ai/v1alpha1
+          kind: PodAutoscaler
+          metadata: {name: web-pa, namespace: team-a}
+          spec:
+            scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: web}
+            minReplicas: 1
+            maxReplicas: 3
+            scalingStrategy: HPA
+          Y
+          for m in apa hpa kpa optimizer-kpa; do kubectl apply -f deepseek-llm-7b-chat/$m.yaml; done
+          echo "=== before ORIGINAL cleanup"; kubectl get podautoscaler,hpa -A
+          kubectl delete podautoscaler --all --all-namespaces
+          kubectl delete hpa --all --all-namespaces
+          echo "=== after ORIGINAL cleanup"; kubectl get podautoscaler,hpa -A || true
+          if kubectl -n team-a get podautoscaler web-pa 2>/dev/null; then echo "unexpected: web-pa survived"; exit 1; fi
+          echo "RESULT CONTROL: original lines deleted team-a/web-pa and the whole default set"
+      - name: Repo test
+        run: benchmarks/scenarios/autoscaling/tests/test_cleanup_autoscalers.sh
